@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Secret-Sweep: Finds passwords, keys and tokens left in code and in Git history</title>
+<meta name="description" content="A key pushed to a repository is one of the easiest ways in for an attacker (MITRE ATT&amp;CK T1552.001), and deleting the line later does not help, because the history keeps it. Secret-Sweep reads the files and every commit, redacts what it finds and says what to do. It is the code layer of a defence-in-depth set. Python 3.10+ with no other packages.">
+<meta name="author" content="Balamurugan Devadarshan">
+<meta name="theme-color" content="#060b1f">
+<meta property="og:title" content="Secret-Sweep: Finds passwords, keys and tokens left in code and in Git history">
+<meta property="og:description" content="A key pushed to a repository is one of the easiest ways in for an attacker (MITRE ATT&amp;CK T1552.001), and deleting the line later does not help, because the history keeps it. Secret-Sweep reads the files and every commit, redacts what it finds and says what to do. It is the code layer of a defence-in-depth set. Python 3.10+ with no other packages.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/terminal.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="wrap">
+  <a class="who" href="https://devadd2105-max.github.io/"><span class="logo">BD</span><span><b>devadarshan</b>@sec:~/secret-sweep</span></a>
+  <nav class="nav" aria-label="On this page"><a href="#finds">how it works</a><a href="#run">run it</a><a href="#results">results</a><a href="#limits">honest limits</a><a href="#safety">safety</a></nav>
+</div></header>
+<main id="main" class="wrap">
+  <div class="term">
+    <div class="tb" aria-hidden="true"><i></i><i></i><i></i><span>~/secret-sweep — bash</span></div>
+    <div class="body">
+      <p class="prompt" aria-hidden="true"><b>$</b> ./secret-sweep --about<span class="cursor"></span></p>
+      <h1>Secret-Sweep</h1>
+      <p class="tagline">Finds passwords, keys and tokens left in code and in Git history</p>
+      <p class="summary">A key pushed to a repository is one of the easiest ways in for an attacker (MITRE ATT&amp;CK T1552.001), and deleting the line later does not help, because the history keeps it. Secret-Sweep reads the files and every commit, redacts what it finds and says what to do. It is the code layer of a defence-in-depth set. Python 3.10+ with no other packages.</p>
+      <ul class="chips" aria-label="ATT&amp;CK techniques and tools"><li>Code security</li><li>Git history</li><li>Pre-commit and CI</li><li>Python stdlib only</li></ul>
+      <div class="actions">
+        <a class="btn pri" href="https://github.com/devadd2105-max/Secret-Sweep">View the code</a>
+        <a class="btn sec" href="#run">Run it</a>
+      </div>
+    </div>
+  </div>
+  <ul class="stats" aria-label="Key results"><li class="stat"><div class="v">1,434/1,434</div><div class="l">planted secrets found</div><div class="n">100 held-out practice projects</div></li><li class="stat"><div class="v">0</div><div class="l">false alarms</div><div class="n">on those 100 projects</div></li><li class="stat"><div class="v">0</div><div class="l">high on real code</div><div class="n">Python's library and 29 of my repos</div></li><li class="stat"><div class="v">3/9</div><div class="l">hard cases right</div><div class="n">the limits, shown</div></li></ul>
+  <section id="finds" aria-labelledby="h-finds"><h2 id="h-finds">how it works</h2><div class="tbl"><table><thead><tr><th scope="col">Step</th><th scope="col">What happens</th></tr></thead><tbody><tr><td>1. Known formats</td><td>16 rules match the exact shape of keys from AWS, GitHub, GitLab, Slack, Google, Stripe, npm and others, plus private keys and passwords in URLs. Reported as <strong>high</strong></td></tr><tr><td>2. Passwords by name</td><td>A value given to <code>password</code>, <code>secret</code> or <code>api_key</code> that is random enough to be real is reported as <strong>medium</strong></td></tr><tr><td>3. Quiet the noise</td><td>Placeholders, environment reads, checksums, bcrypt hashes, AWS's documentation keys and names like <code>password_field</code> are skipped or lowered to <strong>low</strong></td></tr><tr><td>4. History</td><td>With <code>--git</code> it reads every commit, so a key deleted last week is still found</td></tr></tbody></table></div></section><section id="run" aria-labelledby="h-run"><h2 id="h-run">run it</h2><pre><code><span class="p">$ </span>python -m secretsweep simulate practice --seed 7
+<span class="p">$ </span>python -m secretsweep scan practice
+<span class="p">$ </span>python -m secretsweep scan . --git --format html &gt; report.html
+<span class="cm"># one defence-alert/1 line per finding, for the hub</span>
+<span class="p">$ </span>python -m secretsweep scan practice --format alerts
+<span class="p">$ </span>python -m secretsweep evaluate heldout</code></pre><ul class="log"><li><span class="tag warn">HIGH</span><span>GitHub token  src/mod10.json:17  token: ghp_************Hl</span></li><li><span class="tag warn">HIGH</span><span>AWS access key ID  src/mod08.py:34  AWS_ACCESS_KEY_ID = "AKIA************AH"</span></li><li><span class="tag info">MEDIUM</span><span>Hard-coded password or key  db_password = "S24R*****2&amp;"</span></li><li><span class="tag info">LOW</span><span>AKIAIOSFODNN7EXAMPLE: AWS documentation example</span></li></ul></section><section id="results" aria-labelledby="h-results"><h2 id="h-results">results</h2><div class="tbl"><table><thead><tr><th scope="col">Test</th><th scope="col">Found</th><th scope="col">False alarms</th></tr></thead><tbody><tr><td>Dev, 20 practice projects</td><td class="num">292 of 292</td><td class="num">0</td></tr><tr><td>Held-out, 100 practice projects</td><td class="num">1,434 of 1,434</td><td class="num">0</td></tr></tbody></table></div><div class="tbl"><table><thead><tr><th scope="col">Real code, nothing planted</th><th scope="col">Files</th><th scope="col">High</th><th scope="col">Medium</th></tr></thead><tbody><tr><td>Python 3.13 standard library</td><td class="num">602</td><td class="num">0</td><td class="num">1</td></tr><tr><td>29 of my own repos, with history</td><td class="num">642</td><td class="num">0</td><td class="num">5</td></tr></tbody></table></div><p>The practice decoys were written alongside the rules, so treat those numbers as an upper bound. On real code, the one medium in Python's library is an example password in a docstring, and all five in my repos are <a href="https://github.com/devadd2105-max/Flag-Lab">Flag-Lab</a>'s deliberately weak practice passwords. 3,000 damaged inputs ran with <strong>0</strong> errors.</p></section><section id="limits" aria-labelledby="h-limits"><h2 id="h-limits">honest limits</h2><div class="tbl"><table><thead><tr><th scope="col">Case</th><th scope="col">Real?</th><th scope="col">Said</th></tr></thead><tbody><tr><td>Key split into two strings</td><td>yes</td><td>nothing</td></tr><tr><td>Key stored base64-encoded</td><td>yes</td><td>nothing</td></tr><tr><td>Password with no telling variable name</td><td>yes</td><td>nothing</td></tr><tr><td>Password under 8 characters</td><td>yes</td><td>nothing</td></tr><tr><td>Password made of plain words</td><td>yes</td><td>low</td></tr><tr><td>Random cache key named secret</td><td>no</td><td>medium</td></tr></tbody></table></div><div class="callout">It finds secrets left by mistake, not ones hidden on purpose, and it reads text files only. It never tests whether a key still works. <strong>A clean report does not mean there are no secrets.</strong></div></section><section id="safety" aria-labelledby="h-safety"><h2 id="h-safety">safety</h2><p>Secret-Sweep only reads files and never sends anything anywhere. Every report shows secrets redacted. The planted secrets in the practice projects and tests are random characters made at run time; no real key is stored in the repository.</p></section>
+</main>
+<footer><div class="wrap">
+  <span>Built by Balamurugan <b>Devadarshan</b></span>
+  <span><a href="https://devadd2105-max.github.io/">Portfolio</a> · <a href="https://github.com/devadd2105-max/Secret-Sweep">Source on GitHub</a></span>
+</div></footer>
+</body>
+</html>

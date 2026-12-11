@@ -1,0 +1,233 @@
+{
+ "name": "Secret-Sweep",
+ "slug": "secret-sweep",
+ "repo": "devadd2105-max/Secret-Sweep",
+ "tagline": "Finds passwords, keys and tokens left in code and in Git history",
+ "banner_tagline": "leaked keys found before attackers do",
+ "summary": "A key pushed to a repository is one of the easiest ways in for an attacker (MITRE ATT&CK T1552.001), and deleting the line later does not help, because the history keeps it. Secret-Sweep reads the files and every commit, redacts what it finds and says what to do. It is the code layer of a defence-in-depth set. Python 3.10+ with no other packages.",
+ "chips": [
+  "Code security",
+  "Git history",
+  "Pre-commit and CI",
+  "Python stdlib only"
+ ],
+ "stats": [
+  {
+   "value": "1,434/1,434",
+   "label": "planted secrets found",
+   "note": "100 held-out practice projects"
+  },
+  {
+   "value": "0",
+   "label": "false alarms",
+   "note": "on those 100 projects"
+  },
+  {
+   "value": "0",
+   "label": "high on real code",
+   "note": "Python's library and 29 of my repos"
+  },
+  {
+   "value": "3/9",
+   "label": "hard cases right",
+   "note": "the limits, shown"
+  }
+ ],
+ "sections": [
+  {
+   "id": "finds",
+   "title": "how it works",
+   "blocks": [
+    {
+     "type": "table",
+     "head": [
+      "Step",
+      "What happens"
+     ],
+     "rows": [
+      [
+       "1. Known formats",
+       "16 rules match the exact shape of keys from AWS, GitHub, GitLab, Slack, Google, Stripe, npm and others, plus private keys and passwords in URLs. Reported as **high**"
+      ],
+      [
+       "2. Passwords by name",
+       "A value given to `password`, `secret` or `api_key` that is random enough to be real is reported as **medium**"
+      ],
+      [
+       "3. Quiet the noise",
+       "Placeholders, environment reads, checksums, bcrypt hashes, AWS's documentation keys and names like `password_field` are skipped or lowered to **low**"
+      ],
+      [
+       "4. History",
+       "With `--git` it reads every commit, so a key deleted last week is still found"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "run",
+   "title": "run it",
+   "blocks": [
+    {
+     "type": "code",
+     "lines": [
+      "$ python -m secretsweep simulate practice --seed 7",
+      "$ python -m secretsweep scan practice",
+      "$ python -m secretsweep scan . --git --format html > report.html",
+      "# one defence-alert/1 line per finding, for the hub",
+      "$ python -m secretsweep scan practice --format alerts",
+      "$ python -m secretsweep evaluate heldout"
+     ]
+    },
+    {
+     "type": "log",
+     "items": [
+      {
+       "tag": "warn",
+       "label": "HIGH",
+       "text": "GitHub token  src/mod10.json:17  token: ghp_************Hl"
+      },
+      {
+       "tag": "warn",
+       "label": "HIGH",
+       "text": "AWS access key ID  src/mod08.py:34  AWS_ACCESS_KEY_ID = \"AKIA************AH\""
+      },
+      {
+       "tag": "info",
+       "label": "MEDIUM",
+       "text": "Hard-coded password or key  db_password = \"S24R*****2&\""
+      },
+      {
+       "tag": "info",
+       "label": "LOW",
+       "text": "AKIAIOSFODNN7EXAMPLE: AWS documentation example"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "results",
+   "title": "results",
+   "blocks": [
+    {
+     "type": "table",
+     "head": [
+      "Test",
+      "Found",
+      "False alarms"
+     ],
+     "num": [
+      1,
+      2
+     ],
+     "rows": [
+      [
+       "Dev, 20 practice projects",
+       "292 of 292",
+       "0"
+      ],
+      [
+       "Held-out, 100 practice projects",
+       "1,434 of 1,434",
+       "0"
+      ]
+     ]
+    },
+    {
+     "type": "table",
+     "head": [
+      "Real code, nothing planted",
+      "Files",
+      "High",
+      "Medium"
+     ],
+     "num": [
+      1,
+      2,
+      3
+     ],
+     "rows": [
+      [
+       "Python 3.13 standard library",
+       "602",
+       "0",
+       "1"
+      ],
+      [
+       "29 of my own repos, with history",
+       "642",
+       "0",
+       "5"
+      ]
+     ]
+    },
+    {
+     "type": "p",
+     "text": "The practice decoys were written alongside the rules, so treat those numbers as an upper bound. On real code, the one medium in Python's library is an example password in a docstring, and all five in my repos are [Flag-Lab](https://github.com/devadd2105-max/Flag-Lab)'s deliberately weak practice passwords. 3,000 damaged inputs ran with **0** errors."
+    }
+   ]
+  },
+  {
+   "id": "limits",
+   "title": "honest limits",
+   "blocks": [
+    {
+     "type": "table",
+     "head": [
+      "Case",
+      "Real?",
+      "Said"
+     ],
+     "rows": [
+      [
+       "Key split into two strings",
+       "yes",
+       "nothing"
+      ],
+      [
+       "Key stored base64-encoded",
+       "yes",
+       "nothing"
+      ],
+      [
+       "Password with no telling variable name",
+       "yes",
+       "nothing"
+      ],
+      [
+       "Password under 8 characters",
+       "yes",
+       "nothing"
+      ],
+      [
+       "Password made of plain words",
+       "yes",
+       "low"
+      ],
+      [
+       "Random cache key named secret",
+       "no",
+       "medium"
+      ]
+     ]
+    },
+    {
+     "type": "callout",
+     "text": "It finds secrets left by mistake, not ones hidden on purpose, and it reads text files only. It never tests whether a key still works. **A clean report does not mean there are no secrets.**"
+    }
+   ]
+  },
+  {
+   "id": "safety",
+   "title": "safety",
+   "blocks": [
+    {
+     "type": "p",
+     "text": "Secret-Sweep only reads files and never sends anything anywhere. Every report shows secrets redacted. The planted secrets in the practice projects and tests are random characters made at run time; no real key is stored in the repository."
+    }
+   ]
+  }
+ ]
+}
