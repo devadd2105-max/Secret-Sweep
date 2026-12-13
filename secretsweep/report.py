@@ -82,11 +82,11 @@ def as_html(findings, scanned):
     rows = "".join(
         f"<tr class='{f.severity}'><td>{f.severity}</td><td>{html.escape(f.name)}</td><td><code>{html.escape(where(f))}</code></td>"
         f"<td><code>{html.escape(f.context)}</code></td><td>{technique(f)[0]}</td></tr>" for f in ordered(findings))
-    return f"""<!doctype html><meta charset="utf-8"><title>Secret-Sweep report</title>
+    return f"""<!doctype html><html lang='en'><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Secret-Sweep report: findings and next steps."><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%277%27%20fill%3D%27%23060b1f%27%2F%3E%3Ctext%20x%3D%2716%27%20y%3D%2721.5%27%20font-family%3D%27monospace%27%20font-size%3D%2715%27%20font-weight%3D%27700%27%20text-anchor%3D%27middle%27%20fill%3D%27%23fdc500%27%3ESS%3C%2Ftext%3E%3C%2Fsvg%3E"><title>Secret-Sweep report</title>
 <style>body{{background:#0b1220;color:#dbe7ff;font:14px ui-monospace,Menlo,monospace;padding:24px}}h1{{color:#ffd166}}
 table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #22304d;padding:6px;text-align:left;vertical-align:top}}
 th{{color:#7fb3ff}}.high td:first-child{{color:#ff6b6b}}.medium td:first-child{{color:#ffd166}}.low td:first-child{{color:#8899bb}}
-code{{white-space:pre-wrap;word-break:break-all}}</style>
+code{{white-space:pre-wrap;word-break:break-all}}@media(max-width:700px){{body{{margin:12px!important;padding:8px!important}}table{{display:block;overflow-x:auto;max-width:100%}}pre{{white-space:pre-wrap}}}}</style>
 <h1>$ secret-sweep</h1><p>Scanned {html.escape(str(scanned))}: {s['high']} high, {s['medium']} medium, {s['low']} low. Secrets are redacted.</p>
 <table><tr><th>Severity</th><th>What</th><th>Where</th><th>Line</th><th>ATT&amp;CK</th></tr>{rows}</table>"""
 
