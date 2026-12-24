@@ -108,7 +108,7 @@ def scan_path(root):
 
 def scan_git(repo, max_commits=2000):
     """Secrets in every version of every file, including ones deleted since. Reads `git log -p`."""
-    out = subprocess.run(["git", "-C", repo, "log", "--all", f"-n{max_commits}", "-p", "--no-color", "--no-ext-diff",
+    out = subprocess.run(["git", "-C", repo, "log", "--all", f"-n{max_commits}", "-p", "--no-color", "--no-ext-diff", "--no-textconv",
                           "--format=@@commit %H", "--unified=0"], capture_output=True, text=True, errors="replace", check=False)
     findings, commit, path, commits = [], "", "", 0
     added = []
