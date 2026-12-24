@@ -55,6 +55,21 @@ RULES = [
            r"[\"']?\s*(?:=|:|=>|:=)\s*[\"']([^\"'\s]{8,120})[\"']"), "medium", group=1, min_entropy=2.5,
          note="Found by name and randomness, not by a known format, so check it by eye."),
 ]
+# .env and INI-style files have no quotes. Only these files are read this way: in program code an unquoted
+# value is a variable or a function call, not a password.
+CONFIG_FILE = re.compile(r"(^|/)(\.env[^/]*|[^/]*\.(env|ini|cfg|conf|properties|toml|ya?ml|sh)|\.npmrc|\.pypirc|credentials)$")
+UNQUOTED = Rule("assigned-secret", "Hard-coded password or key",
+                R(r"(?i)^\s*(?:export\s+|-\s+)?[\w.-]*(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret|private[_-]?key)[\w.-]*"
+                  r"\s*[=:]\s*([^\s\"']{8,120})(?:\s+[#;].*)?\s*$"), "medium", group=1, min_entropy=2.5,
+                note="Found by name and randomness, not by a known format, so check it by eye.")
+
+
+def looks_typed(value):
+    """An unquoted value counts only if it mixes letters and digits and is not a reference, path, link or resource name."""
+    return bool(re.search(r"[A-Za-z]", value) and re.search(r"\d", value)) and value[0] not in "$<{[(&*!|>%/~." \
+        and "(" not in value and "://" not in value and not re.fullmatch(r"[a-z0-9]+(?:[._/-][a-z0-9]+)+", value)
+
+
 SECRET_FILES = {"id_rsa": "SSH private key file", "id_dsa": "SSH private key file", "id_ecdsa": "SSH private key file",
                 "id_ed25519": "SSH private key file", ".env": "Environment file", ".npmrc": "npm settings file",
                 ".pypirc": "PyPI settings file", "credentials": "Cloud credentials file", ".htpasswd": "Web password file",

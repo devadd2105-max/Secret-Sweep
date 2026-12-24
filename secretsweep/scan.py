@@ -1,10 +1,11 @@
 """Walk files (or Git history) and find secrets."""
+import hashlib
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from .rules import RULES, SECRET_FILES, entropy, is_placeholder
+from .rules import CONFIG_FILE, RULES, SECRET_FILES, UNQUOTED, entropy, is_placeholder, looks_typed
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".tox", "dist", "build", ".mypy_cache"}
 MAX_BYTES = 5 * 1024 * 1024
@@ -21,10 +22,11 @@ class Finding:
     context: str               # the line, with the secret redacted
     note: str = ""
     commit: str = ""
+    digest: str = field(default="", repr=False)    # tells apart values that redact alike; never written to a report
 
     @property
-    def key(self):
-        return (self.rule, self.path, self.line, self.secret, self.commit)
+    def identity(self):
+        return (self.rule, self.path, self.digest)
 
 
 NAME_REF = re.compile(r"(?i)(_|-)(name|names|field|label|id|path|file|type|length|len|policy|hint|prompt|input|header|param|column|regex|pattern)[\"']?\s*(=|:|=>|:=)")
@@ -52,16 +54,19 @@ def redact_line(line, spans):
 
 def scan_text(text, path, commit=""):
     out = []
+    rules = RULES + [UNQUOTED] if CONFIG_FILE.search(path.replace(os.sep, "/")) else RULES
     for no, line in enumerate(text.splitlines(), 1):
         if len(line) > 4000:
             line = line[:4000]
         found, spans = [], []  # every match on this line, and where each secret sits
-        for r in RULES:
+        for r in rules:
             for m in r.pattern.finditer(line):
                 val = m.group(r.group)
                 if val and r.id != "private-key":
                     spans.append(m.span(r.group))  # masked even if a filter below decides not to report it
                 sev, note = r.severity, r.note
+                if r is UNQUOTED and not looks_typed(val):
+                    continue
                 if r.min_entropy and entropy(val) < r.min_entropy:
                     continue
                 if is_placeholder(val):
@@ -81,13 +86,16 @@ def scan_text(text, path, commit=""):
                     if WORDY.fullmatch(val):
                         sev, note = "low", "Reads like a name or path made of words, not a password. Check by eye."
                 shown = redact(val) if r.id != "private-key" else val
-                found.append((r, sev, shown, note))
+                found.append((r, sev, shown, note, m.span(r.group), val))
         if found:
             context = redact_line(line, spans)
-            out += [Finding(r.id, r.name, sev, path, no, shown, context, note, commit) for r, sev, shown, note in found]
-    # a later, more specific rule makes the generic one redundant on the same line
-    specific = {(f.path, f.line, f.commit) for f in out if f.rule not in ("assigned-secret", "jwt")}
-    return [f for f in out if not (f.rule == "assigned-secret" and (f.path, f.line, f.commit) in specific)]
+            # a more specific rule makes the generic one redundant only when both matched the same text
+            specific = [s for r, _, _, _, s, _ in found if r.id not in ("assigned-secret", "jwt")]
+            out += [Finding(r.id, r.name, sev, path, no, shown, context, note, commit,
+                            hashlib.sha256(val.encode("utf-8", "surrogatepass")).hexdigest())
+                    for r, sev, shown, note, (a, b), val in found
+                    if not (r.id == "assigned-secret" and any(a < d and c < b for c, d in specific))]
+    return out
 
 
 def is_binary(data):
@@ -107,7 +115,8 @@ def scan_path(root):
             rel = os.path.relpath(p, root) if os.path.isdir(root) else p
             if os.path.islink(p):
                 continue
-            if n in SECRET_FILES or n.startswith(".env."):
+            template = n.endswith((".example", ".sample", ".template"))    # meant to be committed; its text is still scanned
+            if n in SECRET_FILES or n.startswith(".env.") and not template:
                 findings.append(Finding("secret-file", SECRET_FILES.get(n, "Environment file"), "medium", rel, 0, "",
                                         "This kind of file usually holds secrets and should not be committed.",
                                         "Add it to .gitignore and keep a template such as .env.example instead."))
@@ -125,11 +134,20 @@ def scan_path(root):
     return findings, files
 
 
+def git_log(repo, max_commits, *extra):
+    run = subprocess.run(["git", "-C", repo, "log", "--all", f"-n{max_commits}", "-p", "--no-color", "--no-ext-diff", "--no-textconv",
+                          "--format=@@commit %H", "--unified=0", *extra], capture_output=True, text=True, errors="replace", check=False)
+    if run.returncode:
+        raise ValueError(f"could not read Git history: {run.stderr.strip().splitlines()[0] if run.stderr.strip() else 'git failed'}")
+    return run.stdout
+
+
 def scan_git(repo, max_commits=2000):
     """Secrets in every version of every file, including ones deleted since. Reads `git log -p`."""
-    out = subprocess.run(["git", "-C", repo, "log", "--all", f"-n{max_commits}", "-p", "--no-color", "--no-ext-diff", "--no-textconv",
-                          "--format=@@commit %H", "--unified=0"], capture_output=True, text=True, errors="replace", check=False)
-    findings, commit, path, commits = [], "", "", 0
+    out = git_log(repo, max_commits)
+    # plain `git log -p` shows no changes for merge commits, so compare each merge with each of its parents
+    merges = git_log(repo, max_commits, "--merges", "--diff-merges=separate")
+    findings, commit, path = [], "", ""
     added = []
 
     def flush():
@@ -140,10 +158,11 @@ def scan_git(repo, max_commits=2000):
         added.clear()
 
     lineno = 0
-    for line in out.stdout.splitlines():
+    total = out.count("\n@@commit ") + out.startswith("@@commit ")
+    for line in (out + "\n" + merges).splitlines():   # merges last, so a value is credited to an ordinary commit first
         if line.startswith("@@commit "):
             flush()
-            commit, commits = line[9:], commits + 1
+            commit = line[9:].split()[0]
         elif line.startswith("+++ "):
             flush()
             path = line[6:] if line.startswith("+++ b/") else line[4:]
@@ -156,8 +175,7 @@ def scan_git(repo, max_commits=2000):
     flush()
     seen, uniq = set(), []
     for f in findings:
-        k = (f.rule, f.path, f.secret)
-        if k not in seen:
-            seen.add(k)
+        if f.identity not in seen:
+            seen.add(f.identity)
             uniq.append(f)
-    return uniq, commits
+    return uniq, total

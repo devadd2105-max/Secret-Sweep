@@ -114,5 +114,75 @@ class Cli(unittest.TestCase):
         self.assertEqual((a["schema"], a["layer"], a["technique"]), ("defence-alert/1", "code", "T1552.001"))
 
 
+class Regressions(unittest.TestCase):
+    def git(self, d, *args):
+        subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True, capture_output=True)
+
+    def commit(self, d, message="c"):
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", message)
+
+    def test_password_beside_a_known_key_is_reported(self):
+        fs = scan.scan_text(f'k = "{AK}"; password = "Zk9#qLm2xPv7"', "a.py")
+        self.assertEqual(sorted(f.rule for f in fs), ["assigned-secret", "aws-access-key"])
+        # the same text matched by both rules is still reported once
+        self.assertEqual([f.rule for f in scan.scan_text(f'api_key = "{GH}"', "a.py")], ["github-token"])
+
+    def test_env_template_is_not_a_secret_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in (".env.example", ".env.sample", ".env.template", ".env.local"):
+                write(os.path.join(d, name), "API_KEY=\n")
+            write(os.path.join(d, ".env.production.example"), f"KEY={AK}\n")
+            fs, _ = scan.scan_path(d)
+        self.assertEqual([f.path for f in fs if f.rule == "secret-file"], [".env.local"])
+        self.assertEqual([f.path for f in fs if f.rule == "aws-access-key"], [".env.production.example"])
+
+    def test_unquoted_password_in_config_files_only(self):
+        for name in (".env", "app.ini", "ci.yml", "run.sh"):
+            fs = scan.scan_text("password=abc123XYZ!", name)
+            self.assertEqual([f.rule for f in fs], ["assigned-secret"], name)
+            self.assertNotIn("abc123XYZ!", fs[0].context)
+        self.assertEqual(scan.scan_text("password=abc123XYZ!", "a.py"), [])
+        for line in ("password=$DB_PASSWORD1", "password: ${{ secrets.DB_PASSWORD_2 }}", "password_file: /run/secrets/db1",
+                     "secret: my-app-tls-2", "password=changeme123", "api_key_length = 12345678"):
+            self.assertEqual(scan.scan_text(line, "app.yml"), [], line)
+
+    def test_key_added_only_in_a_merge_commit(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.git(d, "init", "-q", "-b", "main")
+            write(os.path.join(d, "a.py"), "x = 1\n")
+            self.commit(d)
+            self.git(d, "checkout", "-qb", "side")
+            write(os.path.join(d, "b.py"), "y = 1\n")
+            self.commit(d)
+            self.git(d, "checkout", "-q", "main")
+            self.git(d, "merge", "--no-ff", "--no-commit", "side")
+            write(os.path.join(d, "m.py"), f'k = "{AK}"\n')
+            self.commit(d, "merge")
+            os.remove(os.path.join(d, "m.py"))
+            self.commit(d, "remove")
+            hist, commits = scan.scan_git(d)
+        self.assertEqual([(f.rule, f.path, f.line) for f in hist], [("aws-access-key", "m.py", 1)])
+        self.assertEqual(commits, 4)
+
+    def test_keys_that_redact_alike_are_both_kept(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.git(d, "init", "-q")
+            for middle in ("ABCDEFGHIJKLMN", "QRSTUVWXYZ2345"):
+                write(os.path.join(d, "a.py"), f'k = "{"AKIA" + middle + "ZZ"}"\n')
+                self.commit(d)
+            hist, _ = scan.scan_git(d)
+        self.assertEqual(len(hist), 2)
+        self.assertEqual(len({f.secret for f in hist}), 1)
+        self.assertNotIn("digest", report.as_json(hist, "x"))
+        for f in hist:
+            self.assertNotIn(f.digest, report.as_json(hist, "x"))
+
+    def test_bad_paths_are_errors_not_clean_results(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(main(["scan", os.path.join(d, "missing")]), 2)
+            self.assertEqual(main(["scan", d, "--git"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

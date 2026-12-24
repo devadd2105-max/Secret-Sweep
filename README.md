@@ -12,10 +12,10 @@ It is the **code** layer of a defence-in-depth set: each tool covers one layer o
 
 ## How it works
 
-1. **Known formats.** 16 rules match the exact shape of keys from AWS, GitHub, GitLab, Slack, Google, Stripe, npm, OpenAI, Anthropic, Telegram and Discord, plus private-key files, JSON Web Tokens and passwords inside URLs. These are reported as **high**.
-2. **Passwords by name.** A value assigned to something called `password`, `secret`, `api_key` or similar is reported as **medium** when it is random enough (Shannon entropy of at least 2.5 bits per character) to be a real password.
+1. **Known formats.** 16 rules match the exact shape of keys from AWS, GitHub, GitLab, Slack, Google, Stripe, npm, OpenAI, Anthropic, Telegram and Discord, plus private-key files, JSON Web Tokens and passwords inside URLs. JSON Web Tokens are reported as **medium** and the rest as **high**.
+2. **Passwords by name.** A value assigned to something called `password`, `secret`, `api_key` or similar is reported as **medium** when it is random enough (Shannon entropy of at least 2.5 bits per character) to be a real password. In program code the value must be in quotes. In config files (`.env`, `.ini`, `.yml`, `.toml`, `.sh` and similar) an unquoted value also counts if it mixes letters and digits.
 3. **Quieting the usual false alarms.** Placeholders (`changeme`, `<YOUR_API_KEY>`, `xxxx`), reads from the environment or a vault, checksums, stored password hashes (bcrypt, argon2), the AWS documentation example keys, and variables that only *name* a secret (`password_field`, `secret_name`) are skipped or lowered to **low**.
-4. **Secret files.** `.env`, `id_rsa`, `.npmrc`, `.pypirc`, `.git-credentials` and similar are flagged by name, because they should not be committed at all.
+4. **Secret files.** `.env`, `id_rsa`, `.npmrc`, `.pypirc`, `.git-credentials` and similar are flagged by name, because they should not be committed at all. Templates ending in `.example`, `.sample` or `.template` are not flagged by name, but their contents are still scanned.
 
 ## Try it
 
@@ -37,7 +37,7 @@ To stop a secret before it is committed, put this in `.git/hooks/pre-commit`:
 python -m secretsweep scan . --fail-on high --format text || { echo "Secret-Sweep found a secret. Commit stopped."; exit 1; }
 ```
 
-`--fail-on` also makes it work as a CI step.
+`--fail-on` also makes it work as a CI step. A path that does not exist, or `--git` on a folder that is not a Git repository, is an error (exit code 2), not a clean result.
 
 ## Results
 
@@ -76,6 +76,7 @@ The one medium in the standard library is an example password in a `urllib` docs
 | Long random cache key named "secret" | no | medium | no |
 
 - It reads text only. Secrets inside images, PDFs, compiled files, notebooks' binary outputs or files over 5 MB are not read.
+- An unquoted password is only looked for in config files, and only if it has both letters and digits.
 - It cannot tell whether a key still works. Checking would mean sending it to the service, which it never does.
 - It finds secrets someone left by mistake. It is not built to find ones hidden on purpose.
 - With `--git` it reads up to 2,000 commits. A secret that was pushed and then removed must still be revoked, because anyone may have copied it in between.
@@ -84,4 +85,4 @@ The one medium in the standard library is an example password in a `urllib` docs
 
 ## Safety
 
-Secret-Sweep only reads files. It never sends anything anywhere and never tries a key. Every report and alert shows secrets redacted (first 4 and last 2 characters). The planted secrets in the practice projects and tests are random characters made at run time, and no real key is stored in this repository.
+Secret-Sweep only reads files. It never sends anything anywhere and never tries a key. Every report and alert shows the secrets it matches redacted (at most the first 4 and last 2 characters; only the first character of values of 8 or fewer). A private key is shown only by its header line. The planted secrets in the practice projects and tests are random characters made at run time, and no real key is stored in this repository.

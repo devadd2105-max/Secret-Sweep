@@ -7,6 +7,7 @@
 """
 import argparse
 import json
+import os
 import socket
 import sys
 
@@ -43,12 +44,19 @@ def main(argv=None):
         print(hard_cases.render())
         return 0
 
+    if not os.path.exists(a.path):
+        print(f"{a.path}: no such file or folder, so nothing was scanned", file=sys.stderr)
+        return 2
     findings, files = scan.scan_path(a.path)
     scanned = f"{files} files"
     if a.git:
-        hist, commits = scan.scan_git(a.path)
-        now_keys = {(f.rule, f.path, f.secret) for f in findings}
-        findings += [f for f in hist if (f.rule, f.path, f.secret) not in now_keys]
+        try:
+            hist, commits = scan.scan_git(a.path)
+        except (OSError, ValueError) as e:
+            print(e, file=sys.stderr)
+            return 2
+        now_keys = {f.identity for f in findings}
+        findings += [f for f in hist if f.identity not in now_keys]
         scanned += f" and {commits} commits"
     if a.format == "alerts":
         sys.stdout.write(report.as_alerts(findings, host=socket.gethostname()))
