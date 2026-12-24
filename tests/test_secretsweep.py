@@ -63,6 +63,12 @@ class Rules(unittest.TestCase):
                 for secret in (AK, GH[:12], "hunter2hunter2"):
                     self.assertNotIn(secret, f.context, line[:20])
 
+    def test_unreported_value_is_still_masked(self):
+        fs = scan.scan_text(f'k = "{AK}"; password = "Zk9#qLm2xPv7"  # move to vault', "a.py")
+        self.assertTrue(fs)
+        for f in fs:
+            self.assertNotIn("Zk9#qLm2xPv7", f.context)
+
 
 class Files(unittest.TestCase):
     def test_project_and_env_file(self):

@@ -59,6 +59,8 @@ def scan_text(text, path, commit=""):
         for r in RULES:
             for m in r.pattern.finditer(line):
                 val = m.group(r.group)
+                if val and r.id != "private-key":
+                    spans.append(m.span(r.group))  # masked even if a filter below decides not to report it
                 sev, note = r.severity, r.note
                 if r.min_entropy and entropy(val) < r.min_entropy:
                     continue
@@ -79,8 +81,6 @@ def scan_text(text, path, commit=""):
                     if WORDY.fullmatch(val):
                         sev, note = "low", "Reads like a name or path made of words, not a password. Check by eye."
                 shown = redact(val) if r.id != "private-key" else val
-                if val and r.id != "private-key":
-                    spans.append(m.span(r.group))
                 found.append((r, sev, shown, note))
         if found:
             context = redact_line(line, spans)
