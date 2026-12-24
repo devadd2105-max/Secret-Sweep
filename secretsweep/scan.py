@@ -37,11 +37,25 @@ def redact(s):
     return s[:4] + "*" * min(12, len(s) - 6) + s[-2:]
 
 
+def redact_line(line, spans):
+    """Mask every secret found on the line. Done before the line is shortened, so none is cut in half and missed."""
+    merged = []
+    for a, b in sorted(spans):
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    for a, b in reversed(merged):
+        line = line[:a] + redact(line[a:b]) + line[b:]
+    return line.strip()[:200]
+
+
 def scan_text(text, path, commit=""):
     out = []
     for no, line in enumerate(text.splitlines(), 1):
         if len(line) > 4000:
             line = line[:4000]
+        found, spans = [], []  # every match on this line, and where each secret sits
         for r in RULES:
             for m in r.pattern.finditer(line):
                 val = m.group(r.group)
@@ -65,7 +79,12 @@ def scan_text(text, path, commit=""):
                     if WORDY.fullmatch(val):
                         sev, note = "low", "Reads like a name or path made of words, not a password. Check by eye."
                 shown = redact(val) if r.id != "private-key" else val
-                out.append(Finding(r.id, r.name, sev, path, no, shown, line.strip()[:200].replace(val, shown) if val else line.strip()[:200], note, commit))
+                if val and r.id != "private-key":
+                    spans.append(m.span(r.group))
+                found.append((r, sev, shown, note))
+        if found:
+            context = redact_line(line, spans)
+            out += [Finding(r.id, r.name, sev, path, no, shown, context, note, commit) for r, sev, shown, note in found]
     # a later, more specific rule makes the generic one redundant on the same line
     specific = {(f.path, f.line, f.commit) for f in out if f.rule not in ("assigned-secret", "jwt")}
     return [f for f in out if not (f.rule == "assigned-secret" and (f.path, f.line, f.commit) in specific)]

@@ -54,6 +54,15 @@ class Rules(unittest.TestCase):
             self.assertNotIn(AK, fn(fs, "1 file"), fmt)
         self.assertNotIn(AK, report.as_alerts(fs))
 
+    def test_two_secrets_on_one_line(self):
+        for line in [f'a = "{AK}"; b = "{GH}"', f'password = "hunter2hunter2"; k = "{AK}"',
+                     "x" * 150 + f' k = "{AK}" t = "{GH}"']:  # the last one runs past the 200 character cut
+            fs = scan.scan_text(line, "a.py")
+            self.assertTrue(fs)
+            for f in fs:
+                for secret in (AK, GH[:12], "hunter2hunter2"):
+                    self.assertNotIn(secret, f.context, line[:20])
+
 
 class Files(unittest.TestCase):
     def test_project_and_env_file(self):
